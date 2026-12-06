@@ -3,102 +3,119 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Шахматы на JS (Ваш Проект)</title>
+    <title>Шахматы на JS</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <h1>Ваши Шахматы</h1>
+    <h1>Шахматы</h1>
     <div id="game-container">
-        <div id="board" class="board">
-            <!-- Фигуры будут вставлены сюда через JS -->
-        </div>
+        <div id="board" class="board" aria-label="Шахматная доска"></div>
     </div>
     <div id="status">Твой ход.</div>
 
-    <script src="game.js"></script>
-    <script src="ai.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/1.0.0/chess.min.js"></script>
     <script>
-        // Инициализация игры при загрузке
         document.addEventListener('DOMContentLoaded', () => {
             const game = new Chess();
             const boardElement = document.getElementById('board');
-            
+            const statusElement = document.getElementById('status');
+            let selectedSquare = null;
+
+            const pieces = {
+                wp: '♙', wn: '♘', wb: '♗', wr: '♖', wq: '♕', wk: '♔',
+                bp: '♟', bn: '♞', bb: '♝', br: '♜', bq: '♛', bk: '♚'
+            };
+
             function renderBoard() {
-                // Удаляем старую доску
                 boardElement.innerHTML = '';
-                // Рендерим текущее состояние доски
-                renderPieces(boardElement, game.board());
-                updateStatus(game.turn());
+
+                for (let rank = 8; rank >= 1; rank--) {
+                    for (let file = 0; file < 8; file++) {
+                        const squareId = String.fromCharCode(97 + file) + rank;
+                        const square = game.get(squareId);
+                        const squareElement = document.createElement('button');
+                        squareElement.type = 'button';
+                        squareElement.className = 'square ' + ((rank + file) % 2 === 0 ? 'square-dark' : 'square-light');
+                        squareElement.dataset.square = squareId;
+                        squareElement.setAttribute('aria-label', squareId);
+
+                        if (square) {
+                            squareElement.textContent = pieces[square.color + square.type];
+                            squareElement.classList.add('piece');
+                        }
+
+                        if (selectedSquare === squareId) {
+                            squareElement.classList.add('selected');
+                        }
+
+                        boardElement.appendChild(squareElement);
+                    }
+                }
+
+                updateStatus();
             }
 
-            // Обработка хода игрока
-            boardElement.addEventListener('click', (e) => {
-                const piece = e.target.getAttribute('data-square');
-                
-                if (!piece) return;
+            function updateStatus() {
+                if (game.isCheckmate()) {
+                    statusElement.textContent = game.turn() === 'w' ? 'Мат. Победили чёрные.' : 'Мат. Победили белые.';
+                } else if (game.isDraw()) {
+                    statusElement.textContent = 'Ничья.';
+                } else if (game.isCheck()) {
+                    statusElement.textContent = game.turn() === 'w' ? 'Твой король под шахом.' : 'Шах компьютеру.';
+                } else {
+                    statusElement.textContent = game.turn() === 'w' ? 'Твой ход.' : 'Ход компьютера...';
+                }
+            }
 
-                const gamePiece = game.get(piece);
-                if (gamePiece && gamePiece.color === 'w') { // Если белый (игрок) кликнул на фигуру
-                    // Пробуем перемещение
-                    const validMoves = game.moves({
-                        gxfactor: 1.0,
-                        verboseOnly: true,
-                        illegalpawnCaptures: true,
-                        illegalpawnSquires: true,
-                        illegalCheck: true,
-                        promotion: 'q' // Промoция всегда в ферзяинку для простоты
-                    });
+            function makeAiMove() {
+                if (game.isGameOver() || game.turn() !== 'b') return;
 
-                    const move = game.move({
-                        from: piece,
-                        to: (e.target.getAttribute('data-square') !== piece) ? e.target.getAttribute('data-square') : piece,
-                        promotion: 'q' // Простая promoção
-                    });
+                const moves = game.moves({ verbose: true });
+                if (moves.length === 0) return;
 
-                    if (move === null) {
-                        boardElement.style.backgroundColor = 'rgba(255, 0, 0, 0.2)';
-                    } else {
-                        game.undo();
+                const capture = moves.find(move => move.captured);
+                const move = capture || moves[Math.floor(Math.random() * moves.length)];
+                game.move({ from: move.from, to: move.to, promotion: 'q' });
+                renderBoard();
+            }
+
+            boardElement.addEventListener('click', (event) => {
+                const squareElement = event.target.closest('[data-square]');
+                if (!squareElement || game.isGameOver() || game.turn() !== 'w') return;
+
+                const square = squareElement.dataset.square;
+                const piece = game.get(square);
+
+                if (!selectedSquare) {
+                    if (piece && piece.color === 'w') {
+                        selectedSquare = square;
                         renderBoard();
-                        // Здесь мы должны проверить, не является ли ход шахом
-                        // ... (уточнение логики)
-                        
-                        // После хода игрока вызываем ИИ
-                        setTimeout(makeAiMove, 500); 
                     }
+                    return;
+                }
+
+                if (selectedSquare === square) {
+                    selectedSquare = null;
+                    renderBoard();
+                    return;
+                }
+
+                const move = game.move({ from: selectedSquare, to: square, promotion: 'q' });
+                selectedSquare = null;
+
+                if (move) {
+                    renderBoard();
+                    setTimeout(makeAiMove, 400);
+                } else {
+                    if (piece && piece.color === 'w') {
+                        selectedSquare = square;
+                    }
+                    renderBoard();
                 }
             });
 
-            // --- Рендеринг и статус ---
-            function renderPieces(boardElement, board) {
-                for (let i = 0; i < 8; i++) {
-                    for (let j = 0; j < 8; j++) {
-                        const square = 32 - (i * 8 + j);
-                        const squareId = String.fromCharCode(97 + j) + i;
-                        const piece = board[i][j];
-                        
-                        const squareDiv = document.createElement('div');
-                        squareDiv.classList.add('square-white', i % 2 === 0 && j % 2 === 0 ? 'light' : 'dark');
-                        squareDiv.dataset.square = squareId;
-
-                        if (piece) {
-                            squareDiv.innerHTML = `<span class="piece">${piece.type}${piece.color === 'b' ? 'b' : ''}</span>`;
-                        }
-                        
-                        boardElement.appendChild(squareDiv);
-                    }
-                }
-            }
-
-            function updateStatus(turn) {
-                const statusDiv = document.getElementById('status');
-                statusDiv.textContent = turn === 'w' ? 'Твой ход.' : 'Ход компьютера...';
-            }
-            
-            // Инициализация
             renderBoard();
         });
     </script>
 </body>
 </html>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/1.0.0/chess.min.js"></script>.
